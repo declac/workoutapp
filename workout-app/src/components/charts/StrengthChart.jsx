@@ -18,7 +18,11 @@ export default function StrengthChart() {
       .select('id, name')
       .eq('is_compound', true)
       .order('name')
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) {
+          console.error('[StrengthChart] exercises query failed:', error)
+          return
+        }
         const exs = data ?? []
         setExercises(exs)
         if (exs.length) setSelectedId(exs[0].id)
@@ -27,6 +31,7 @@ export default function StrengthChart() {
 
   useEffect(() => {
     if (!selectedId) return
+    let cancelled = false
     setLoading(true)
     supabase
       .from('workout_sets')
@@ -36,7 +41,12 @@ export default function StrengthChart() {
       .not('actual_weight', 'is', null)
       .not('actual_reps', 'is', null)
       .not('workouts.completed_at', 'is', null)
-      .then(({ data: rows }) => {
+      .then(({ data: rows, error }) => {
+        if (cancelled) return
+        if (error) {
+          console.error('[StrengthChart] sets query failed:', error)
+          return
+        }
         const byDate = {}
         for (const r of rows ?? []) {
           const date = r.workouts?.completed_at?.slice(0, 10)
@@ -49,7 +59,8 @@ export default function StrengthChart() {
           .map(([date, e1rm]) => ({ date: date.slice(5), e1rm }))
         setChartData(sorted)
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [selectedId])
 
   return (

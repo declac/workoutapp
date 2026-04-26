@@ -17,7 +17,8 @@ export async function fetchExerciseByName(name) {
   )
   if (!res.ok) return null
 
-  const data = await res.json()
+  let data
+  try { data = await res.json() } catch { return null }
   const exercise = Array.isArray(data) ? data[0] ?? null : null
   cache.set(key, exercise)
   return exercise

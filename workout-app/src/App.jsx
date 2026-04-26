@@ -16,14 +16,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-ink text-bone flex flex-col">
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-y-auto">
         {activeTab === 'today'    && <TodayScreen />}
         {activeTab === 'program'  && <ProgramScreen onStartWorkout={() => setActiveTab('today')} />}
         {activeTab === 'progress' && <ProgressScreen />}
         {activeTab === 'profile'  && <ProfileScreen />}
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-ink border-t border-smoke pb-safe z-30">
+      <nav className="fixed bottom-0 left-0 right-0 bg-ink border-t border-smoke safe-bottom z-30">
         <div className="grid grid-cols-4">
           {TABS.map((tab) => (
             <button

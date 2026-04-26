@@ -6,21 +6,24 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 export default function RestTimer({ duration, onDismiss }) {
   const [remaining, setRemaining] = useState(duration)
   const intervalRef = useRef(null)
+  const onDismissRef = useRef(onDismiss)
+
+  useEffect(() => { onDismissRef.current = onDismiss }, [onDismiss])
 
   useEffect(() => {
     setRemaining(duration)
     intervalRef.current = setInterval(() => {
-      setRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(intervalRef.current)
-          onDismiss()
-          return 0
-        }
-        return prev - 1
-      })
+      setRemaining((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => clearInterval(intervalRef.current)
   }, [duration])
+
+  useEffect(() => {
+    if (remaining === 0) {
+      clearInterval(intervalRef.current)
+      onDismissRef.current()
+    }
+  }, [remaining])
 
   const strokeDashoffset = CIRCUMFERENCE * (1 - remaining / duration)
 
@@ -45,7 +48,7 @@ export default function RestTimer({ duration, onDismiss }) {
               style={{ transition: 'stroke-dashoffset 1s linear' }}
             />
           </svg>
-          <span className="absolute font-mono text-3xl text-bone">{remaining}</span>
+          <span className="absolute font-mono text-3xl text-bone">{Math.max(1, remaining)}</span>
         </div>
         <p className="font-mono text-[10px] text-smoke tracking-widest">TAP TO SKIP</p>
       </div>

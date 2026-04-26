@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 
-export default function ProfileScreen({ profile, onSaved }) {
+export default function ProfileScreen() {
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
+  const [profile, setProfile] = useState(null);
   const [name, setName] = useState('');
   const [bw, setBw] = useState('');
   const [height, setHeight] = useState('');
@@ -12,16 +13,16 @@ export default function ProfileScreen({ profile, onSaved }) {
 
   useEffect(() => {
     setApiKey(localStorage.getItem('anthropic_api_key') ?? '');
+    supabase.from('user_profile').select('*').single().then(({ data }) => {
+      if (data) {
+        setProfile(data);
+        setName(data.display_name ?? '');
+        setBw(data.bodyweight_lbs ?? '');
+        setHeight(data.height_in ?? '');
+        setNotes(data.notes ?? '');
+      }
+    });
   }, []);
-
-  useEffect(() => {
-    if (profile) {
-      setName(profile.display_name ?? '');
-      setBw(profile.bodyweight_lbs ?? '');
-      setHeight(profile.height_in ?? '');
-      setNotes(profile.notes ?? '');
-    }
-  }, [profile]);
 
   function saveKey() {
     localStorage.setItem('anthropic_api_key', apiKey);
@@ -40,7 +41,6 @@ export default function ProfileScreen({ profile, onSaved }) {
         updated_at: new Date().toISOString()
       })
       .eq('id', profile.id);
-    onSaved?.();
     flash();
   }
 
@@ -145,7 +145,7 @@ export default function ProfileScreen({ profile, onSaved }) {
 
       <div className="mt-12 pt-6 border-t border-smoke text-center">
         <div className="font-display italic text-steel text-sm">
-          Iron Journal · v0.1
+          Iron Journal · v0.2
         </div>
       </div>
     </div>

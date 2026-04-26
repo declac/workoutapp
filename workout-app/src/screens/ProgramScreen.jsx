@@ -37,6 +37,7 @@ export default function ProgramScreen({ onStartWorkout }) {
   async function handleGenerate() {
     setGenerating(true)
     setError(null)
+    setProgress('')
     try {
       await generateProgram(setProgress)
       await loadProgram()
@@ -61,7 +62,7 @@ export default function ProgramScreen({ onStartWorkout }) {
 
   const completedCount = sessions.filter((s) => s.status === 'completed').length
   const totalWorkouts = sessions.filter((s) => s.workout_type !== 'rest').length
-  const currentWeek = nextSession?.week_number ?? 1
+  const currentWeek = nextSession?.week_number ?? (program ? 8 : 1)
 
   if (loading) {
     return (

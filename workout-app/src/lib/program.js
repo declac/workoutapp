@@ -26,7 +26,7 @@ function progressWeight(baseWeight, weekNumber, isCompound, isDeload) {
 function buildWeekSets(week1Sets, weekNumber, isDeload) {
   return week1Sets.map((s) => {
     if (s.is_warmup) return { ...s }
-    const isCompound = s.target_weight > 100
+    const isCompound = s.is_compound ?? false
     const weight = progressWeight(s.target_weight, weekNumber, isCompound, isDeload)
     const reps = isDeload ? Math.max(6, s.target_reps - 2) : s.target_reps
     return { ...s, target_weight: weight, target_reps: reps }
@@ -43,10 +43,13 @@ export async function generateProgram(onProgress) {
     supabase.from('user_profile').select('*').single(),
     supabase.from('exercises').select('id, name, primary_muscle, equipment, is_compound'),
   ])
+  if (!profile) throw new Error('Complete your profile before generating a program')
 
   const exerciseList = (exercises ?? [])
     .map((e) => `${e.id} | ${e.name} | ${e.primary_muscle} | ${e.equipment} | compound:${e.is_compound}`)
     .join('\n')
+
+  const exerciseCompoundMap = new Map((exercises ?? []).map((e) => [e.id, !!e.is_compound]))
 
   const prompt = `Design week 1 of an 8-week PPL hypertrophy program for:
 Name: ${profile.display_name}
@@ -115,10 +118,11 @@ Rules:
   onProgress?.('Saving program to database...')
 
   // Mark any existing active program as abandoned
-  await supabase
+  const { error: abandonErr } = await supabase
     .from('programs')
     .update({ status: 'abandoned' })
     .eq('status', 'active')
+  if (abandonErr) throw abandonErr
 
   const { data: program, error: progErr } = await supabase
     .from('programs')
@@ -132,7 +136,7 @@ Rules:
   const week1Sets = {}
   for (const type of ['push', 'pull', 'legs']) {
     week1Sets[type] = (plan.sessions[type] ?? []).flatMap((ex) =>
-      ex.sets.map((s) => ({ ...s, exercise_id: ex.exercise_id }))
+      ex.sets.map((s) => ({ ...s, exercise_id: ex.exercise_id, is_compound: exerciseCompoundMap.get(ex.exercise_id) ?? false }))
     )
   }
 
@@ -243,10 +247,11 @@ export async function startProgramSession(session) {
   const { error: sErr } = await supabase.from('workout_sets').insert(setsToInsert)
   if (sErr) throw sErr
 
-  await supabase
+  const { error: updateErr } = await supabase
     .from('program_sessions')
     .update({ status: 'in_progress', workout_id: workout.id })
     .eq('id', session.id)
+  if (updateErr) throw updateErr
 
   return workout
 }

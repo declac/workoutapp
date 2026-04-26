@@ -1,10 +1,12 @@
 const ABBR = { push: 'P', pull: 'PL', legs: 'L', rest: '·' }
+const DAY_KEYS = [1, 2, 3, 4, 5, 6, 7]
 
 export default function WeekGrid({ sessions, currentWeek }) {
-  const weeks = {}
+  // Group sessions by week then by day_of_week
+  const byWeek = {}
   for (const s of sessions) {
-    if (!weeks[s.week_number]) weeks[s.week_number] = []
-    weeks[s.week_number].push(s)
+    if (!byWeek[s.week_number]) byWeek[s.week_number] = {}
+    byWeek[s.week_number][s.day_of_week] = s
   }
 
   return (
@@ -16,19 +18,20 @@ export default function WeekGrid({ sessions, currentWeek }) {
         ))}
       </div>
 
-      {Object.entries(weeks).map(([week, days]) => {
-        const wNum = parseInt(week)
+      {Array.from({ length: 8 }, (_, i) => i + 1).map((wNum) => {
         const isCurrent = wNum === currentWeek
+        const weekSessions = byWeek[wNum] ?? {}
         return (
-          <div key={week} className="grid grid-cols-8 gap-1 items-center">
+          <div key={wNum} className="grid grid-cols-8 gap-1 items-center">
             <div className={`font-mono text-[9px] text-center ${isCurrent ? 'text-rust' : 'text-steel'}`}>
-              {week}{wNum === 7 ? '*' : ''}
+              {wNum}{wNum === 7 ? '*' : ''}
             </div>
-            {days
-              .sort((a, b) => a.day_of_week - b.day_of_week)
-              .map((s) => (
+            {DAY_KEYS.map((day) => {
+              const s = weekSessions[day]
+              if (!s) return <div key={day} className="font-mono text-[9px] text-center text-smoke/30">·</div>
+              return (
                 <div
-                  key={s.id}
+                  key={day}
                   className={`rounded text-center py-1 font-mono text-[9px] ${
                     s.status === 'completed'
                       ? 'bg-rust/20 text-rust'
@@ -41,7 +44,8 @@ export default function WeekGrid({ sessions, currentWeek }) {
                 >
                   {s.status === 'completed' ? '✓' : ABBR[s.workout_type]}
                 </div>
-              ))}
+              )
+            })}
           </div>
         )
       })}

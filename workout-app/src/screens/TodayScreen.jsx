@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
+import ExerciseAnimation from '../components/ExerciseAnimation';
+import RestTimer from '../components/RestTimer';
 
-export default function TodayScreen({ onRefresh }) {
+export default function TodayScreen() {
   const [workout, setWorkout] = useState(null);
   const [sets, setSets] = useState([]);
   const [exercises, setExercises] = useState({});
   const [loading, setLoading] = useState(true);
   const [reasoning, setReasoning] = useState(null);
+  const [animationExercise, setAnimationExercise] = useState(null);
+  const [showAnimation, setShowAnimation] = useState(false);
+  const [restDuration, setRestDuration] = useState(null);
+  const [programSession, setProgramSession] = useState(null);
 
   useEffect(() => {
     load();
@@ -14,7 +20,6 @@ export default function TodayScreen({ onRefresh }) {
 
   async function load() {
     setLoading(true);
-    // Get the most recent planned or in_progress workout
     const { data: w } = await supabase
       .from('workouts')
       .select('*')
@@ -47,6 +52,16 @@ export default function TodayScreen({ onRefresh }) {
       .eq('workout_id', w.id)
       .maybeSingle();
 
+    // Load program session context for the header
+    try {
+      const { data: ps } = await supabase
+        .from('program_sessions')
+        .select('week_number, day_of_week, workout_type, is_deload')
+        .eq('workout_id', w.id)
+        .maybeSingle();
+      setProgramSession(ps ?? null);
+    } catch (_) {}
+
     setWorkout(w);
     setSets(s ?? []);
     setExercises(exMap);
@@ -72,7 +87,22 @@ export default function TodayScreen({ onRefresh }) {
         energy_level: energy ? Number(energy) : null
       })
       .eq('id', workout.id);
-    onRefresh?.();
+
+    // Mark program session as completed if linked
+    if (programSession) {
+      const { data: ps } = await supabase
+        .from('program_sessions')
+        .select('id')
+        .eq('workout_id', workout.id)
+        .maybeSingle();
+      if (ps) {
+        await supabase
+          .from('program_sessions')
+          .update({ status: 'completed' })
+          .eq('id', ps.id);
+      }
+    }
+
     load();
   }
 
@@ -94,7 +124,7 @@ export default function TodayScreen({ onRefresh }) {
           Nothing planned.<br /><em className="italic">Generate one.</em>
         </h2>
         <p className="text-steel text-sm max-w-xs mx-auto">
-          Tap <span className="text-bone">Generate</span> below and Claude will build today's session from your training history.
+          Tap <span className="text-bone">Program</span> below and start your next session.
         </p>
       </div>
     );
@@ -106,6 +136,16 @@ export default function TodayScreen({ onRefresh }) {
 
   return (
     <div className="pb-32">
+      {/* Program session header */}
+      {programSession && (
+        <div className="px-5 py-2 bg-rust/10 border-b border-rust/20">
+          <p className="font-mono text-[10px] tracking-[0.2em] text-rust uppercase">
+            Week {programSession.week_number} · Day {programSession.day_of_week}
+            {programSession.is_deload && ' · DELOAD'}
+          </p>
+        </div>
+      )}
+
       {/* Workout header */}
       <div className="px-5 py-6 border-b border-smoke">
         <div className="flex items-baseline justify-between mb-3">
@@ -142,6 +182,15 @@ export default function TodayScreen({ onRefresh }) {
             index={idx + 1}
             group={group}
             onUpdateSet={updateSet}
+            onShowAnimation={(name) => {
+              setAnimationExercise(name);
+              setShowAnimation(true);
+            }}
+            onSetLogged={(isWarmup) => {
+              if (isWarmup) return;
+              const duration = parseInt(localStorage.getItem('rest_working') ?? '90');
+              setRestDuration(duration);
+            }}
           />
         ))}
       </div>
@@ -166,11 +215,24 @@ export default function TodayScreen({ onRefresh }) {
           )}
         </div>
       </div>
+
+      {/* Overlays */}
+      <ExerciseAnimation
+        exerciseName={animationExercise}
+        isOpen={showAnimation}
+        onClose={() => setShowAnimation(false)}
+      />
+      {restDuration != null && (
+        <RestTimer
+          duration={restDuration}
+          onDismiss={() => setRestDuration(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ExerciseBlock({ group, index, onUpdateSet }) {
+function ExerciseBlock({ group, index, onUpdateSet, onShowAnimation, onSetLogged }) {
   const [collapsed, setCollapsed] = useState(false);
   const ex = group.exercise;
   const workingSets = group.sets.filter((s) => !s.is_warmup);
@@ -186,7 +248,15 @@ function ExerciseBlock({ group, index, onUpdateSet }) {
           <div className="font-mono text-[10px] tracking-[0.2em] text-steel uppercase">
             Lift {String(index).padStart(2, '0')} · {ex?.primary_muscle}
           </div>
-          <h3 className="font-display text-2xl font-light truncate mt-0.5">{ex?.name}</h3>
+          <div className="flex items-baseline gap-2 mt-0.5">
+            <h3 className="font-display text-2xl font-light truncate">{ex?.name}</h3>
+            <button
+              onClick={(e) => { e.stopPropagation(); onShowAnimation(ex?.name); }}
+              className="font-mono text-[11px] text-steel active:scale-95 flex-shrink-0 leading-none"
+            >
+              ⓘ
+            </button>
+          </div>
         </div>
         <div className="ml-4 font-mono text-xs text-steel">
           {completed}/{workingSets.length}
@@ -203,7 +273,12 @@ function ExerciseBlock({ group, index, onUpdateSet }) {
             <div className="text-right">✓</div>
           </div>
           {group.sets.map((s) => (
-            <SetRow key={s.id} set={s} onUpdate={(p) => onUpdateSet(s.id, p)} />
+            <SetRow
+              key={s.id}
+              set={s}
+              onUpdate={(p) => onUpdateSet(s.id, p)}
+              onSetLogged={() => onSetLogged(s.is_warmup)}
+            />
           ))}
         </div>
       )}
@@ -211,7 +286,7 @@ function ExerciseBlock({ group, index, onUpdateSet }) {
   );
 }
 
-function SetRow({ set, onUpdate }) {
+function SetRow({ set, onUpdate, onSetLogged }) {
   const [weight, setWeight] = useState(set.actual_weight ?? '');
   const [reps, setReps] = useState(set.actual_reps ?? '');
   const [rpe, setRpe] = useState(set.rpe ?? '');
@@ -224,6 +299,7 @@ function SetRow({ set, onUpdate }) {
       rpe: rpe === '' ? null : Number(rpe)
     };
     onUpdate(patch);
+    if (patch.actual_reps != null) onSetLogged();
   }
 
   return (

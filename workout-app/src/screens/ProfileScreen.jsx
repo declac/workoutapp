@@ -10,6 +10,12 @@ export default function ProfileScreen() {
   const [height, setHeight] = useState('');
   const [notes, setNotes] = useState('');
   const [saved, setSaved] = useState(false);
+  const [restWorking, setRestWorking] = useState(
+    () => localStorage.getItem('rest_working') ?? '90'
+  )
+  const [restAccessory, setRestAccessory] = useState(
+    () => localStorage.getItem('rest_accessory') ?? '60'
+  )
 
   useEffect(() => {
     setApiKey(localStorage.getItem('anthropic_api_key') ?? '');
@@ -42,6 +48,12 @@ export default function ProfileScreen() {
       })
       .eq('id', profile.id);
     flash();
+  }
+
+  function saveRestTimer() {
+    localStorage.setItem('rest_working', restWorking)
+    localStorage.setItem('rest_accessory', restAccessory)
+    flash()
   }
 
   function flash() {
@@ -141,6 +153,34 @@ export default function ProfileScreen() {
         <Row label="Goal" value={profile?.goal ?? '—'} />
         <Row label="Days / week" value={profile?.days_per_week ?? '—'} />
         <Row label="Equipment" value={(profile?.equipment ?? '—').replace('_', ' ')} />
+      </Section>
+
+      {/* Rest Timer */}
+      <Section label="Timer · 04" title="Rest Timer">
+        <Field label="Working Sets (seconds)">
+          <input
+            type="number"
+            inputMode="numeric"
+            value={restWorking}
+            onChange={(e) => setRestWorking(e.target.value)}
+            className="w-full bg-ash border border-smoke px-3 py-2.5 font-mono text-sm text-bone focus:border-rust focus:outline-none"
+          />
+        </Field>
+        <Field label="Accessory Sets (seconds)">
+          <input
+            type="number"
+            inputMode="numeric"
+            value={restAccessory}
+            onChange={(e) => setRestAccessory(e.target.value)}
+            className="w-full bg-ash border border-smoke px-3 py-2.5 font-mono text-sm text-bone focus:border-rust focus:outline-none"
+          />
+        </Field>
+        <button
+          onClick={saveRestTimer}
+          className="tab-press w-full bg-bone text-ink py-2.5 font-mono text-[10px] tracking-[0.2em] uppercase"
+        >
+          Save Timer
+        </button>
       </Section>
 
       <div className="mt-12 pt-6 border-t border-smoke text-center">

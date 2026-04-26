@@ -56,11 +56,11 @@ export default function TodayScreen() {
     try {
       const { data: ps } = await supabase
         .from('program_sessions')
-        .select('week_number, day_of_week, workout_type, is_deload')
+        .select('id, week_number, day_of_week, workout_type, is_deload')
         .eq('workout_id', w.id)
         .maybeSingle();
       setProgramSession(ps ?? null);
-    } catch (_) {}
+    } catch (e) { console.error('Failed to load program session:', e); }
 
     setWorkout(w);
     setSets(s ?? []);
@@ -89,18 +89,11 @@ export default function TodayScreen() {
       .eq('id', workout.id);
 
     // Mark program session as completed if linked
-    if (programSession) {
-      const { data: ps } = await supabase
+    if (programSession?.id) {
+      await supabase
         .from('program_sessions')
-        .select('id')
-        .eq('workout_id', workout.id)
-        .maybeSingle();
-      if (ps) {
-        await supabase
-          .from('program_sessions')
-          .update({ status: 'completed' })
-          .eq('id', ps.id);
-      }
+        .update({ status: 'completed' })
+        .eq('id', programSession.id);
     }
 
     load();
@@ -188,7 +181,7 @@ export default function TodayScreen() {
             }}
             onSetLogged={(isWarmup) => {
               if (isWarmup) return;
-              const duration = parseInt(localStorage.getItem('rest_working') ?? '90');
+              const duration = parseInt(localStorage.getItem('rest_working') ?? '90', 10);
               setRestDuration(duration);
             }}
           />
@@ -250,12 +243,14 @@ function ExerciseBlock({ group, index, onUpdateSet, onShowAnimation, onSetLogged
           </div>
           <div className="flex items-baseline gap-2 mt-0.5">
             <h3 className="font-display text-2xl font-light truncate">{ex?.name}</h3>
-            <button
-              onClick={(e) => { e.stopPropagation(); onShowAnimation(ex?.name); }}
-              className="font-mono text-[11px] text-steel active:scale-95 flex-shrink-0 leading-none"
-            >
-              ⓘ
-            </button>
+            {ex?.name && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onShowAnimation(ex.name); }}
+                className="font-mono text-[11px] text-steel active:scale-95 flex-shrink-0 leading-none"
+              >
+                ⓘ
+              </button>
+            )}
           </div>
         </div>
         <div className="ml-4 font-mono text-xs text-steel">
@@ -298,8 +293,10 @@ function SetRow({ set, onUpdate, onSetLogged }) {
       actual_reps: reps === '' ? null : Number(reps),
       rpe: rpe === '' ? null : Number(rpe)
     };
+    const wasCompleted = set.actual_reps != null;
+    const nowCompleted = patch.actual_reps != null;
     onUpdate(patch);
-    if (patch.actual_reps != null) onSetLogged();
+    if (!wasCompleted && nowCompleted) onSetLogged();
   }
 
   return (
